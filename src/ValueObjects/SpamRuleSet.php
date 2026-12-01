@@ -22,6 +22,7 @@ final readonly class SpamRuleSet
      * @param DetectionThreshold $threshold
      * @param array<int, string> $names
      * @param array<int, string> $emails
+     * @param array<int, string> $ips
      * @param array<string, int> $keywords
      */
     public function __construct(
@@ -30,10 +31,12 @@ final readonly class SpamRuleSet
         public array $names,
         public array $emails,
         public array $keywords,
+        public array $ips = [],
     ) {
         $this->validateVersion();
         $this->validateNames();
         $this->validateEmails();
+        $this->validateIps();
         $this->validateKeywords();
     }
 
@@ -92,6 +95,36 @@ final readonly class SpamRuleSet
             $key = mb_strtolower($email, 'UTF-8');
             if (isset($normalized[$key])) {
                 throw new InvalidRuleSetException(sprintf('Duplicate email indicator: "%s".', $email));
+            }
+
+            $normalized[$key] = true;
+        }
+    }
+
+    /**
+     * Validates the IP address indicators
+     *
+     * @return void
+     */
+    private function validateIps(): void
+    {
+        $normalized = [];
+        foreach ($this->ips as $ip) {
+            if (!is_string($ip) || trim($ip) === '') {
+                throw new InvalidRuleSetException('Every IP indicator must be a non-empty string.');
+            }
+
+            if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+                throw new InvalidRuleSetException(sprintf('Invalid IP indicator: "%s".', $ip));
+            }
+
+            $key = inet_pton($ip);
+            if ($key === false) {
+                throw new InvalidRuleSetException(sprintf('Invalid IP indicator: "%s".', $ip));
+            }
+
+            if (isset($normalized[$key])) {
+                throw new InvalidRuleSetException(sprintf('Duplicate IP indicator: "%s".', $ip));
             }
 
             $normalized[$key] = true;

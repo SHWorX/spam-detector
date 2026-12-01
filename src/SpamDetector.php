@@ -20,6 +20,7 @@ final class SpamDetector
 {
     private const int NAME_SCORE = 2;
     private const int EMAIL_SCORE = 3;
+    private const int IP_SCORE = 3;
 
     private readonly SpamRuleProviderInterface $ruleProvider;
     private readonly SpamRuleSet $ruleSet;
@@ -49,6 +50,7 @@ final class SpamDetector
      * @param string $senderEmail
      * @param string $subject
      * @param string $body
+     * @param string|null $ipAddress
      *
      * @return SpamDetectionResult
      */
@@ -57,12 +59,14 @@ final class SpamDetector
         string $senderEmail,
         string $subject,
         string $body,
+        ?string $ipAddress = null,
     ): SpamDetectionResult
     {
         $matchedIndicators = [];
 
         $this->matchName($senderName, $matchedIndicators);
         $this->matchEmail($senderEmail, $matchedIndicators);
+        $this->matchIp($ipAddress, $matchedIndicators);
         $this->matchKeywords($subject, $body, $matchedIndicators);
         $matches = count($matchedIndicators);
         $score = array_sum(array_column($matchedIndicators, 'score'));
@@ -126,6 +130,37 @@ final class SpamDetector
         foreach ($this->ruleSet->emails as $email) {
             if ($normalizedEmail === $this->normalizeText($email)) {
                 $matchedIndicators[] = ['type' => 'email', 'value' => $email, 'score' => self::EMAIL_SCORE];
+                return;
+            }
+        }
+    }
+
+    /**
+     * Matches an IP address
+     *
+     * @param string|null $ipAddress
+     * @param array<int, array{
+     *     type: string,
+     *     value: string,
+     *     score: int
+     * }> $matchedIndicators
+     *
+     * @return void
+     */
+    private function matchIp(?string $ipAddress, array &$matchedIndicators): void
+    {
+        if ($ipAddress === null || filter_var($ipAddress, FILTER_VALIDATE_IP) === false) {
+            return;
+        }
+
+        $normalizedIp = inet_pton($ipAddress);
+        if ($normalizedIp === false) {
+            return;
+        }
+
+        foreach ($this->ruleSet->ips as $ip) {
+            if ($normalizedIp === inet_pton($ip)) {
+                $matchedIndicators[] = ['type' => 'ip', 'value' => $ip, 'score' => self::IP_SCORE];
                 return;
             }
         }

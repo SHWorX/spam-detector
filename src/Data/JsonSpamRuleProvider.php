@@ -17,12 +17,13 @@ use SHWorX\SpamDetector\Exceptions\InvalidRuleSetException;
 use SHWorX\SpamDetector\ValueObjects\DetectionThreshold;
 use SHWorX\SpamDetector\ValueObjects\SpamRuleSet;
 
-final class JsonSpamRuleProvider implements SpamRuleProviderInterface
+final readonly class JsonSpamRuleProvider implements SpamRuleProviderInterface
 {
     /**
      * @param string $path
      */
-    public function __construct(private readonly string $path) {
+    public function __construct(private string $path)
+    {
         if (trim($this->path) === '') {
             throw new InvalidRuleSetException('The spam rule file path must not be empty.');
         }
@@ -91,7 +92,8 @@ final class JsonSpamRuleProvider implements SpamRuleProviderInterface
 
         $names = $this->requireList($indicators, 'names');
         $emails = $this->requireList($indicators, 'emails');
-        $keywords = $this->requireKeywords($indicators, 'keywords');
+        $ips = array_key_exists('ips', $indicators) ? $this->requireList($indicators, 'ips') : [];
+        $keywords = $this->requireKeywords($indicators);
 
         return new SpamRuleSet(
             version: $version,
@@ -99,6 +101,7 @@ final class JsonSpamRuleProvider implements SpamRuleProviderInterface
             names: $names,
             emails: $emails,
             keywords: $keywords,
+            ips: $ips,
         );
     }
 
@@ -160,24 +163,25 @@ final class JsonSpamRuleProvider implements SpamRuleProviderInterface
      * Requires the keywords
      *
      * @param array<string, mixed> $data
+     *
      * @return array<string, int>
      */
-    private function requireKeywords(array $data, string $key): array
+    private function requireKeywords(array $data): array
     {
-        if (!array_key_exists($key, $data) || !is_array($data[$key])) {
+        if (!array_key_exists('keywords', $data) || !is_array($data['keywords'])) {
             throw new InvalidRuleSetException('The "keywords" indicators must be an object.');
         }
 
-        if (array_is_list($data[$key])) {
+        if (array_is_list($data['keywords'])) {
             throw new InvalidRuleSetException('The "keywords" indicators must be an object.');
         }
 
-        foreach ($data[$key] as $keyword => $weight) {
+        foreach ($data['keywords'] as $keyword => $weight) {
             if (!is_string($keyword) || !is_int($weight)) {
                 throw new InvalidRuleSetException('Every keyword must map to an integer weight.');
             }
         }
 
-        return $data[$key];
+        return $data['keywords'];
     }
 }
