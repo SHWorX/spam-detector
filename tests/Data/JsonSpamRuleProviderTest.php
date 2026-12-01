@@ -186,6 +186,7 @@ class JsonSpamRuleProviderTest extends TestCase
             'indicators' => [
                 'names' => [],
                 'emails' => [],
+                'ips' => [],
                 'keywords' => [
                     'winner' => '3',
                 ],

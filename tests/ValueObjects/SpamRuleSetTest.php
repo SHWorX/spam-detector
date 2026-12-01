@@ -25,6 +25,7 @@ class SpamRuleSetTest extends TestCase
      * @param array $names
      * @param array $emails
      * @param array $keywords
+     * @param array $ips
      *
      * @return SpamRuleSet
      */
@@ -33,6 +34,7 @@ class SpamRuleSetTest extends TestCase
         array $names = [],
         array $emails = [],
         array $keywords = [],
+        array $ips = [],
     ): SpamRuleSet
     {
         return new SpamRuleSet(
@@ -41,6 +43,7 @@ class SpamRuleSetTest extends TestCase
             names: $names,
             emails: $emails,
             keywords: $keywords,
+            ips: $ips,
         );
     }
 
@@ -50,12 +53,21 @@ class SpamRuleSetTest extends TestCase
             names: ['John Doe'],
             emails: ['spam@example.com'],
             keywords: ['winner' => 3],
+            ips: ['127.0.0.1', '2001:db8::1'],
         );
 
         self::assertSame(1, $ruleSet->version);
         self::assertSame(['John Doe'], $ruleSet->names);
         self::assertSame(['spam@example.com'], $ruleSet->emails);
         self::assertSame(['winner' => 3], $ruleSet->keywords);
+        self::assertSame(['127.0.0.1', '2001:db8::1'], $ruleSet->ips);
+    }
+
+    public function testCreatesAValidRuleSetWithoutIpIndicators(): void
+    {
+        $ruleSet = $this->createRuleSet();
+
+        self::assertSame([], $ruleSet->ips);
     }
 
     public function testRejectsUnsupportedVersion(): void
@@ -86,6 +98,45 @@ class SpamRuleSetTest extends TestCase
     {
         $this->expectException(InvalidRuleSetException::class);
         $this->createRuleSet(emails: ['spam@example.com', 'SPAM@example.com']);
+    }
+
+    public function testRejectsEmptyIp(): void
+    {
+        $this->expectException(InvalidRuleSetException::class);
+        $this->createRuleSet(ips: ['']);
+    }
+
+    public function testRejectsInvalidIpv4Address(): void
+    {
+        $this->expectException(InvalidRuleSetException::class);
+        $this->createRuleSet(ips: ['256.256.256.256']);
+    }
+
+    public function testRejectsInvalidIpv6Address(): void
+    {
+        $this->expectException(InvalidRuleSetException::class);
+        $this->createRuleSet(ips: ['2001:db8:::1']);
+    }
+
+    public function testRejectsDuplicateIpv4Addresses(): void
+    {
+        $this->expectException(InvalidRuleSetException::class);
+        $this->createRuleSet(ips: ['127.0.0.1', '127.0.0.1']);
+    }
+
+    public function testRejectsDuplicateIpv6AddressesWithDifferentRepresentations(): void
+    {
+        $this->expectException(InvalidRuleSetException::class);
+        $this->createRuleSet(ips: [
+            '2001:db8::1',
+            '2001:0db8:0000:0000:0000:0000:0000:0001',
+        ]);
+    }
+
+    public function testRejectsDuplicateIpv6AddressesIgnoringHexCase(): void
+    {
+        $this->expectException(InvalidRuleSetException::class);
+        $this->createRuleSet(ips: ['2001:DB8::1', '2001:db8::1']);
     }
 
     public function testRejectsEmptyKeyword(): void

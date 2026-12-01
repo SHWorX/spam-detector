@@ -33,6 +33,7 @@ Create a JSON rule file in your application:
     "indicators": {
         "names": [],
         "emails": [],
+        "ips": [],
         "keywords": {}
     }
 }
@@ -52,12 +53,15 @@ $result = $detector->detect(
     senderEmail: 'john@example.com',
     subject: 'You have won!',
     body: 'Claim your prize now.',
+    ipAddress: '192.0.2.10',
 );
 
 if ($result->isSpam()) {
     // Handle spam.
 }
 ```
+
+The IP address is optional. Existing calls using only the four original arguments remain supported.
 
 ## Rule Configuration
 
@@ -77,6 +81,10 @@ Spam Detector uses a versioned JSON configuration file.
         "emails": [
             "spam@example.com"
         ],
+        "ips": [
+            "192.0.2.10",
+            "2001:db8::1"
+        ],
         "keywords": {
             "winner": 3,
             "claim your prize": 4,
@@ -85,6 +93,8 @@ Spam Detector uses a versioned JSON configuration file.
     }
 }
 ```
+
+The `ips` field is optional. If omitted, no IP indicators are configured.
 
 ### Version
 
@@ -176,6 +186,35 @@ An email indicator is counted only once.
 
 All configured email indicators must contain valid email addresses.
 
+### IP Indicators
+
+IP addresses are compared against the IP address supplied to `detect()`.
+
+```json
+{
+    "ips": [
+        "192.0.2.10",
+        "198.51.100.25",
+        "2001:db8::1"
+    ]
+}
+```
+
+Both IPv4 and IPv6 addresses are supported.
+
+IP matching compares the actual address values, so equivalent IPv6 representations are treated as the same address. Matching is exact; CIDR ranges and subnet matching are not supported.
+
+Each matching IP address contributes:
+
+- 1 match
+- 3 score points
+
+An IP indicator is counted only once.
+
+All configured IP indicators must contain valid IPv4 or IPv6 addresses. Duplicate IP addresses are rejected, including equivalent IPv6 representations.
+
+The IP address supplied to `detect()` may be `null`. Missing or invalid incoming IP addresses do not produce an IP match.
+
 ### Keyword Indicators
 
 Keywords are searched in both the email subject and message body.
@@ -225,7 +264,7 @@ Score:   3
 
 ## Detection
 
-The `detect()` method accepts four values:
+The `detect()` method accepts four required values and one optional IP address:
 
 ```php
 $result = $detector->detect(
@@ -233,10 +272,23 @@ $result = $detector->detect(
     senderEmail: string,
     subject: string,
     body: string,
+    ipAddress: ?string = null,
 );
 ```
 
 Example:
+
+```php
+$result = $detector->detect(
+    senderName: 'Known Spam Sender',
+    senderEmail: 'spam@example.com',
+    subject: 'URGENT: You are a winner',
+    body: 'Claim your prize immediately.',
+    ipAddress: '192.0.2.10',
+);
+```
+
+The IP address can also be omitted:
 
 ```php
 $result = $detector->detect(
@@ -304,6 +356,11 @@ Example:
         'score' => 3,
     ],
     [
+        'type' => 'ip',
+        'value' => '192.0.2.10',
+        'score' => 3,
+    ],
+    [
         'type' => 'keyword',
         'value' => 'winner',
         'score' => 3,
@@ -319,6 +376,7 @@ The current scoring model is:
 | --- | ---: | ---: |
 | Name | 1 | 2 |
 | Email | 1 | 3 |
+| IP | 1 | 3 |
 | Keyword | 1 | Configured weight |
 
 The total number of matches and score are calculated independently.
@@ -343,6 +401,9 @@ Rule configuration:
         "emails": [
             "spam@example.com"
         ],
+        "ips": [
+            "192.0.2.10"
+        ],
         "keywords": {
             "winner": 3,
             "urgent": 1
@@ -365,6 +426,7 @@ $result = $detector->detect(
     senderEmail: 'unknown@example.com',
     subject: 'URGENT: You are a winner',
     body: 'Congratulations!',
+    ipAddress: '192.0.2.10',
 );
 ```
 
@@ -375,10 +437,10 @@ $result->isSpam();
 // true
 
 $result->matches();
-// 3
+// 4
 
 $result->score();
-// 6
+// 9
 ```
 
 The detection consists of:
@@ -386,9 +448,10 @@ The detection consists of:
 | Indicator | Match | Score |
 | --- | --- | ---: |
 | Name | Spam Sender | 2 |
+| IP | 192.0.2.10 | 3 |
 | Keyword | winner | 3 |
 | Keyword | urgent | 1 |
-| **Total** | **3 matches** | **6** |
+| **Total** | **4 matches** | **9** |
 
 Since both thresholds are satisfied, the email is classified as spam.
 
@@ -409,10 +472,12 @@ The following conditions are validated:
 - `indicators` is present and valid.
 - `names` is an array of non-empty strings.
 - `emails` is an array of valid email addresses.
+- `ips`, when present, is an array of valid IPv4 or IPv6 addresses.
 - `keywords` is an object with non-empty string keys.
 - Keyword weights are positive integers.
 - Duplicate names are rejected case-insensitively.
 - Duplicate email addresses are rejected case-insensitively.
+- Duplicate IP addresses are rejected, including equivalent IPv6 representations.
 - Duplicate keywords are rejected case-insensitively.
 
 Invalid rule sets throw:
